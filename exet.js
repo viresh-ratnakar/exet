@@ -24,7 +24,7 @@ SOFTWARE.
 The latest code and documentation for Exet can be found at:
 https://github.com/viresh-ratnakar/exet
 
-Current version: v1.10.4, November 16, 2026
+Current version: v1.10.5, November 25, 2026
 */
 
 function ExetModals() {
@@ -138,7 +138,7 @@ ExetModals.prototype.hide = function() {
  * UI around the new puzzle.
  */
 function Exet() {
-  this.version = 'v1.10.4, November 16, 2026';
+  this.version = 'v1.10.5, November 25, 2026';
   this.puz = null;
   this.prefix = '';
   this.suffix = '';
@@ -7576,10 +7576,62 @@ function exetRestoreLast() {
 }
 
 /**
+ * Returns the names of Exet's script files (other than exet.js itself) that
+ * do not seem to have loaded, judging by whether a function or class defined
+ * in each one exists. The browser just skips a <script> tag that fails to
+ * load (say, from a network glitch when a long-idle tab gets reloaded), so
+ * without this check we would only fail later, with a confusing error.
+ */
+function exetMissingScripts() {
+  const checks = [
+    ['exet-analysis.js', () => typeof ExetAnalysis],
+    ['exet-storage.js', () => typeof Exet.prototype.checkLocalStorage],
+    ['exet-grid-edits.js', () => typeof Exet.prototype.exitGridBuildingMode],
+    ['exet-autofill.js', () => typeof ExetAutofill],
+    ['exet-lexicon.js', () => typeof exetLexiconInit],
+  ];
+  const missing = [];
+  for (const [file, check] of checks) {
+    let ok = false;
+    try {
+      ok = (check() == 'function');
+    } catch (err) {
+      /** E.g., ReferenceError for an undeclared class: treat as missing. */
+    }
+    if (!ok) {
+      missing.push(file);
+    }
+  }
+  return missing;
+}
+
+/**
+ * If some of Exet's script files have not loaded, replaces the loading
+ * message with a request to reload the page, and throws, so that nothing
+ * else happens (in particular, the saved crossword is not touched).
+ * Otherwise does nothing.
+ */
+function exetCheckScriptsLoaded() {
+  const missing = exetMissingScripts();
+  if (missing.length == 0) {
+    return;
+  }
+  const msg = 'Some of Exet\'s files failed to load (' + missing.join(', ') +
+              '), perhaps because of a network glitch. Please reload ' +
+              'the page. Your saved work has not been touched.';
+  const xetLoading = document.getElementById('xet-loading');
+  if (xetLoading) {
+    xetLoading.innerHTML = `<div class="xet-red"><h3>${msg}</h3></div>`;
+  }
+  throw msg;
+}
+
+/**
  * Should be called only after exetLexicon has loaded and exetLexiconInit()
  * has been called.
  */
 function exetInit() {
+  exetCheckScriptsLoaded();
   exet = new Exet();
 
   exetRestoreLast();
@@ -7609,6 +7661,12 @@ function exetStorageAvailable() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  /**
+   * All the script tags have been processed by now, so check right away
+   * (exetLexiconInit() would fail before exetInit() if exet-lexicon.js is
+   * missing). exetInit() checks too, for any other path that reaches it.
+   */
+  exetCheckScriptsLoaded();
   exetRevManager = new ExetRevManager();
   exetModals = new ExetModals();
   if (!exetStorageAvailable()) {

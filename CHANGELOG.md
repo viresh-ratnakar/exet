@@ -1,5 +1,9 @@
 # Changelog
 
+### Exet v1.10.5, November 25, 2026
+
+- At start-up, check that all js files have been loaded.
+
 ### Exet v1.10.4, November 16, 2026
 
 - More documentation of functions.
