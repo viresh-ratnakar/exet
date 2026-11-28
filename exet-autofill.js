@@ -777,6 +777,91 @@ ExetFillState.prototype.hasPatternOfDeath = function() {
 }
 
 /**
+ * Returns whether light ci is completely determined in this fill state (either
+ * already filled in the base grid, narrowed to a single lexicon choice, or
+ * having every unfilled cell narrowed to a single letter choice).
+ */
+ExetFillState.prototype.isLightFilled = function(ci) {
+  const theClue = this.clues[ci];
+  if (!theClue || theClue.parentClueIndex || !theClue.solution) {
+    return false;
+  }
+  if (theClue.solution.indexOf('?') < 0 || theClue.lChoices.length == 1) {
+    return true;
+  }
+  const cells = exet.puz.getAllCells(ci, this.clues);
+  for (const cell of cells) {
+    const gridCell = this.grid[cell[0]][cell[1]];
+    if (gridCell.solution == '?' && Object.keys(gridCell.cChoices).length != 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Returns whether light ci's top lexicon choice (which is its unique choice
+ * when filled) belongs to the preferred-fills list.
+ */
+ExetFillState.prototype.isLightPreflex = function(ci) {
+  const theClue = this.clues[ci];
+  return !!(theClue && theClue.lChoices && theClue.lChoices.length > 0 &&
+            exet.preflexSet[Math.abs(theClue.lChoices[0])]);
+}
+
+/**
+ * Returns whether light ci still has at least one viable, unused preferred-fill
+ * choice remaining in lChoices.
+ */
+ExetFillState.prototype.canUsePreflex = function(ci) {
+  const theClue = this.clues[ci];
+  if (!theClue || !theClue.lChoices) {
+    return false;
+  }
+  for (const p of theClue.lChoices) {
+    const absp = Math.abs(p);
+    if (!exet.preflexSet[absp]) {
+      return false;
+    }
+    if (!this.dontReuse.has(absp)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns whether this fill state has a fully filled preferred-fill placement
+ * whose symmetric light has a non-preferred fill (or has no remaining viable
+ * preferred-fill choices).
+ */
+ExetFillState.prototype.hasAsymmetricPreflex = function(autofill) {
+  if (exet.preflex.length == 0) {
+    return false;
+  }
+  for (const ci in this.clues) {
+    const theClue = this.clues[ci];
+    if (theClue.parentClueIndex) continue;
+    if (!this.isLightFilled(ci) || !this.isLightPreflex(ci)) continue;
+    const symCi = autofill.symClue[ci];
+    if (!symCi) {
+      return true;
+    }
+    if (symCi == ci) {
+      continue;
+    }
+    if (this.isLightFilled(symCi)) {
+      if (!this.isLightPreflex(symCi)) {
+        return true;
+      }
+    } else if (!this.canUsePreflex(symCi)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Only set cChoice and lChoice in exet.fillState, so that
  * picked suggesstions can be shown in gray.
  */
@@ -840,6 +925,7 @@ class ExetAutofill {
     this.pangramUnchecked = false;
     this.pangramFirsts = false;
     this.pangramLasts = false;
+    this.symPreflex = false;
     this.triedHashes = {};
 
     /** How many light choices do we consider for each light: */
@@ -851,6 +937,8 @@ class ExetAutofill {
 
     const analysis = new ExetAnalysis(
         exet.puz.grid, exet.puz.gridWidth, exet.puz.gridHeight, exet.puz.layers3d);
+    this.isSymmetric = analysis.isSymmetric();
+    this.symClue = this.isSymmetric ? this.computeSymClues() : {};
     this.barred = analysis.numBars() > 0;
     this.doublyChecked = analysis.doublyCheckedOK(false);
     this.parityHasLightRow = [true, true];
@@ -981,6 +1069,12 @@ class ExetAutofill {
         'xet-autofill-preflex-total');
     this.preflexUsedSpan = document.getElementById(
         'xet-autofill-preflex-used');
+    this.symPreflexDiv = document.getElementById(
+        'xet-autofill-sym-preflex-div');
+    this.symPreflexInp = document.getElementById(
+        'xet-autofill-sym-preflex');
+    this.symPreflexInp.checked = this.symPreflex;
+    this.updateSymPreflexOption();
 
     this.pangramSpan = document.getElementById('xet-autofill-letters');
     this.pangramConstrSpan = document.getElementById(
@@ -1102,6 +1196,14 @@ class ExetAutofill {
                   id="xet-autofill-preflex-total"
                   >${exet.preflex.length}</span>
               </div>
+              <div class="xet-pdiv" id="xet-autofill-sym-preflex-div"
+                  title="Disallow candidates where a preferred fill has a non-preferred fill in its symmetric light">
+                Place preferred fills symmetrically:
+                <input id="xet-autofill-sym-preflex"
+                    name="xet-autofill-sym-preflex" value="sym-preflex"
+                    type="checkbox">
+                </input>
+              </div>
               <hr>
               <div class="xet-pdiv" title="You can edit the list of ` +
                   `preferred fills by clicking on the 'Set preferred ` +
@@ -1210,6 +1312,26 @@ class ExetAutofill {
       this.pangramUnchecked = this.pangramUncheckedInp.checked;
       this.pangramFirsts = this.pangramFirstsInp.checked;
       this.pangramLasts = this.pangramLastsInp.checked;
+      this.symPreflex =
+          this.isSymmetric && exet.preflex.length > 0 &&
+          this.symPreflexInp.checked;
+      // If resuming a paused run with symmetric preferred fills enabled, drop
+      // any queued beam candidates that violate symmetry. If none survive,
+      // clear triedHashes so the fresh restart below can re-explore states.
+      if (this.symPreflex && this.beam.size() > 0) {
+        const filtered = new ExetDher(this.beamWidth);
+        while (this.beam.size() > 0) {
+          const c = this.beam.pop(true);
+          if (!c.hasAsymmetricPreflex(this)) {
+            filtered.add(c);
+          }
+        }
+        this.beam = filtered;
+        this.currBeamSpan.innerText = this.beam.size();
+        if (this.beam.size() == 0) {
+          this.triedHashes = {};
+        }
+      }
 
       if (this.beam.size() == 0) {
         const candidate = new ExetFillState(exet.fillState);
@@ -1220,6 +1342,11 @@ class ExetAutofill {
         if (!candidate.viable) {
           alert('Autofill will not work on the current grid. Perhaps retry ' +
                 'after clearing some constraining lights or modifying the grid?');
+          return;
+        }
+        if (this.symPreflex && candidate.hasAsymmetricPreflex(this)) {
+          alert('Cannot place preferred fills symmetrically on the current grid ' +
+                '(an existing preferred fill lacks a symmetric preferred-fill match).');
           return;
         }
         this.priorityClues = this.getPriorityClues(candidate);
@@ -1263,10 +1390,31 @@ class ExetAutofill {
     this.activeDiv.style.display = 'block';
   }
 
+  /**
+   * Enables or disables the "Place preferred fills symmetrically" checkbox and
+   * updates its tooltip based on grid symmetry and whether preferred fills exist.
+   */
+  updateSymPreflexOption() {
+    if (!this.isSymmetric) {
+      this.symPreflexInp.disabled = true;
+      this.symPreflexDiv.title = 'Disabled because the grid is not symmetric';
+    } else if (exet.preflex.length == 0) {
+      this.symPreflexInp.disabled = true;
+      this.symPreflexDiv.title =
+          'Disabled because no preferred fills have been set';
+    } else {
+      this.symPreflexInp.disabled = false;
+      this.symPreflexDiv.title =
+          'Disallow candidates where a preferred fill has a non-preferred ' +
+          'fill in its symmetric light';
+    }
+  }
+
   reshowSettings() {
     this.preflexTotalSpan.innerText = exet.preflex.length;
     this.tryReversalsSpan.innerText = exet.tryReversals ?
         "allowed" : "disallowed";
+    this.updateSymPreflexOption();
   }
 
   /**
@@ -1305,6 +1453,32 @@ class ExetAutofill {
     this.reversalsSpan.innerText = candidate.reversals;
   }
 
+  /**
+   * Builds a map from each top-level clue index to the clue index of its
+   * 180-degree rotationally symmetric counterpart (including self-symmetric
+   * lights).
+   */
+  computeSymClues() {
+    const keyOf = (cells) =>
+        cells.map(([r, c]) => `${r},${c}`).sort().join(';');
+    const cellsToCi = {};
+    for (const ci in exet.puz.clues) {
+      if (exet.puz.clues[ci].parentClueIndex) continue;
+      cellsToCi[keyOf(exet.puz.getAllCells(ci))] = ci;
+    }
+    const symClue = {};
+    for (const ci in exet.puz.clues) {
+      if (exet.puz.clues[ci].parentClueIndex) continue;
+      const symCells = exet.puz.getAllCells(ci).map(
+          ([r, c]) => exet.getSym(r, c, '.'));
+      const symCi = cellsToCi[keyOf(symCells)];
+      if (symCi) {
+        symClue[ci] = symCi;
+      }
+    }
+    return symClue;
+  }
+
   getPriorityClues(fillState) {
     const pclues = [];
     if (exet.preflex.length == 0) {
@@ -1312,7 +1486,16 @@ class ExetAutofill {
     }
     for (const ci in fillState.clues) {
       const theClue = fillState.clues[ci];
+      if (theClue.parentClueIndex) continue;
       if (theClue.solution.indexOf('?') < 0) continue;
+      if (this.symPreflex) {
+        const symCi = this.symClue[ci];
+        if (!symCi) continue;
+        if (symCi != ci && fillState.isLightFilled(symCi) &&
+            !fillState.isLightPreflex(symCi)) {
+          continue;
+        }
+      }
       if (exet.preflexByLen[theClue.enumLen]) {
         const toTry = {};
         for (const idx of exet.preflexByLen[theClue.enumLen]) {
@@ -1333,6 +1516,9 @@ class ExetAutofill {
     }
     this.triedHashes[h] = true;
     if (candidate.hasPatternOfDeath()) {
+      return false;
+    }
+    if (this.symPreflex && candidate.hasAsymmetricPreflex(this)) {
       return false;
     }
     this.beam.add(candidate);
@@ -1414,6 +1600,96 @@ class ExetAutofill {
   }
 
   /**
+   * Places lexicon entry p into light ci of fillState and refines light
+   * choices.
+   */
+  placeChoiceInState(fillState, ci, p) {
+    const cells = exet.puz.getAllCells(ci, fillState.clues);
+    const entry = exetLexicon.getLex(p);
+    const key = exetLexicon.lexkey(entry);
+    if (p < 0) key.reverse();
+    fillState.clues[ci].lChoices = [p];
+    fillState.clues[ci].lRejects = [];
+    for (let j = 0; j < cells.length; j++) {
+      const row = cells[j][0];
+      const col = cells[j][1];
+      const cell = fillState.grid[row][col];
+      const c = key[j];
+      cell.cChoices = {};
+      cell.cChoices[c] = true;
+      cell.currLetter = c;
+    }
+    for (let s = 0; s < this.refinementSweeps && fillState.viable; s++) {
+      if (!exet.refineLightChoices(fillState, this.constrainerLimit)) break;
+    }
+  }
+
+  /**
+   * Returns a shuffled array of viable, unused preferred-lexicon choices for
+   * light ci in fillState. If allowedSet is given, only choices whose
+   * Math.abs(p) is in allowedSet are included.
+   */
+  getShuffledPreflexChoices(fillState, ci, usedP, allowedSet=null) {
+    const choices = [];
+    for (const p of fillState.clues[ci].lChoices) {
+      const absp = Math.abs(p);
+      // Preferred entries are sorted to the front of lChoices.
+      if (!exet.preflexSet[absp]) break;
+      if ((!allowedSet || allowedSet[absp]) &&
+          !usedP[absp] && !fillState.dontReuse.has(absp)) {
+        choices.push(p);
+      }
+    }
+    exet.shuffle(choices);
+    return choices;
+  }
+
+  /**
+   * Attempts to place a preferred entry from toTry into light ci (and, when
+   * symCi != ci and unfilled, a matching preferred entry into its symmetric
+   * counterpart symCi) while keeping fillState viable and free of asymmetric
+   * preferred fills.
+   * - toTry: map of positive lexicon indices (Math.abs(p) -> true) allowed for
+   *   light ci (typically the preferred entries matching ci's length).
+   * - usedP: map of positive lexicon indices (Math.abs(p) -> true) already
+   *   placed in this candidate; updated in place with placed entry index(es)
+   *   on success.
+   * Returns the updated ExetFillState on success, or null if no valid
+   * placement was found within a bounded number of random trials.
+   */
+  tryPlaceSymmetricPreflex(fillState, ci, symCi, toTry, usedP) {
+    const maxTries = 5;
+    const pChoices = this.getShuffledPreflexChoices(
+        fillState, ci, usedP, toTry);
+    for (let ti = 0; ti < Math.min(pChoices.length, maxTries); ti++) {
+      const p = pChoices[ti];
+      const trial = new ExetFillState(fillState);
+      this.placeChoiceInState(trial, ci, p);
+      if (!trial.viable) continue;
+      if (symCi == ci || trial.isLightFilled(symCi)) {
+        if ((symCi == ci || trial.isLightPreflex(symCi)) &&
+            !trial.hasAsymmetricPreflex(this)) {
+          usedP[Math.abs(p)] = true;
+          return trial;
+        }
+        continue;
+      }
+      const symChoices = this.getShuffledPreflexChoices(trial, symCi, usedP);
+      for (let si = 0; si < Math.min(symChoices.length, maxTries); si++) {
+        const q = symChoices[si];
+        const trial2 = new ExetFillState(trial);
+        this.placeChoiceInState(trial2, symCi, q);
+        if (trial2.viable && !trial2.hasAsymmetricPreflex(this)) {
+          usedP[Math.abs(p)] = true;
+          usedP[Math.abs(q)] = true;
+          return trial2;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
    * Add a candidate to the beam that starts with the base and
    * adds as many preflexes as possible, in random order.
    */
@@ -1422,10 +1698,12 @@ class ExetAutofill {
       return;
     }
     const usedP = {};
-    const child = new ExetFillState(exet.fillState);
+    let child = new ExetFillState(exet.fillState);
     const priClueIndices = {};
+    const ciToPriIdx = {};
     for (let i = 0; i < this.priorityClues.length; i++) {
       priClueIndices[i] = true;
+      ciToPriIdx[this.priorityClues[i][0]] = i;
     }
     while (child.viable) {
       const rem = Object.keys(priClueIndices);
@@ -1441,33 +1719,30 @@ class ExetAutofill {
       if (!theClue || !theClue.lChoices || !theClue.lChoices.length) {
         continue;
       }
-      const numChoices = theClue.lChoices.length;
       const toTry = ciToTry[1];
-      const numToTry = Object.keys(toTry).length;
-      for (let i = 0; i < numChoices; i++) {
-        const p = theClue.lChoices[i];
-        if (toTry[p] && !usedP[p]) {
-          const cells = exet.puz.getAllCells(ci, child.clues);
-          const entry = exetLexicon.getLex(p);
-          let key = exetLexicon.lexkey(entry);
-          if (p < 0) key.reverse();
-          child.clues[ci].lChoices = [p];
-          child.clues[ci].lRejects = [];
-          for (let j = 0; j < cells.length; j++) {
-            const row = cells[j][0];
-            const col = cells[j][1];
-            const childCell = child.grid[row][col];
-            const c = key[j];
-            childCell.cChoices = {};
-            childCell.cChoices[c] = true;
-            childCell.currLetter = c;
+      if (!this.symPreflex) {
+        const numChoices = theClue.lChoices.length;
+        for (let i = 0; i < numChoices; i++) {
+          const p = theClue.lChoices[i];
+          if (toTry[p] && !usedP[p]) {
+            this.placeChoiceInState(child, ci, p);
+            usedP[p] = true;
+            break;
           }
-          usedP[p] = true;
-          for (let s = 0; s < this.refinementSweeps && child.viable; s++) {
-            if (!exet.refineLightChoices(child, this.constrainerLimit)) break;
-          }
-          break;
         }
+        continue;
+      }
+      const symCi = this.symClue[ci];
+      if (!symCi) continue;
+      if (symCi != ci && ciToPriIdx.hasOwnProperty(symCi)) {
+        delete priClueIndices[ciToPriIdx[symCi]];
+      }
+      const next = this.tryPlaceSymmetricPreflex(
+          child, ci, symCi, toTry, usedP);
+      // If next is null (no viable symmetric placement found for this pair),
+      // leave child unchanged and continue trying the remaining priority clues.
+      if (next) {
+        child = next;
       }
     }
     for (let s = 0; s < this.refinementSweeps && child.viable; s++) {

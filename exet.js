@@ -24,7 +24,7 @@ SOFTWARE.
 The latest code and documentation for Exet can be found at:
 https://github.com/viresh-ratnakar/exet
 
-Current version: v1.10.5, November 25, 2026
+Current version: v1.11, November 27, 2026
 */
 
 function ExetModals() {
@@ -138,7 +138,7 @@ ExetModals.prototype.hide = function() {
  * UI around the new puzzle.
  */
 function Exet() {
-  this.version = 'v1.10.5, November 25, 2026';
+  this.version = 'v1.11, November 27, 2026';
   this.puz = null;
   this.prefix = '';
   this.suffix = '';
@@ -6735,6 +6735,9 @@ Exet.prototype.setPreflex = function(preflex) {
         this.preflexGroups.set(p, group);
       }
     }
+  }
+  if (this.autofill) {
+    this.autofill.reshowSettings();
   }
 }
 

@@ -2,7 +2,7 @@
 
 ## A web app for crossword construction
 
-#### Version: Exet v1.10.5, November 25, 2026
+#### Version: Exet v1.11, November 27, 2026
 
 #### Author: Viresh Ratnakar
 
@@ -721,6 +721,12 @@ treating it like a custom word list). If
 [mutually exclusive word groups](#mutually-exclusive-groups-in-preferred-fills)
 have been specified in preferred fills, then autofill only picks up to one from
 each group, and extends stem-dupes avoidance (if selected) to the whole group.
+
+On symmetric grids, you can also check "Place preferred fills symmetrically" on
+the Autofill panel to disallow candidates where a preferred fill is placed in a
+light whose 180°-symmetric counterpart has a non-preferred fill (or cannot be
+filled by any remaining preferred entry). This option is disabled when the grid
+is not symmetric or no preferred fills have been set.
 
 If Autofill fails, you can try to rerun it a few times. It may succeed
 on a subsequent run, because of the slight randomness in the choices that it
@@ -1675,6 +1681,9 @@ creating a new blank grid or whether you invoke it on an existing grid):
     | `<= 9`  | `3`         |
     | `<= 12` | `4`         |
     | `> 12`  | `ceil(n/3)` |
+  - Denser barred grids are created (with more bars/unches while keeping the
+    number of lights reasonable): candidate bars that do not increase the number
+    of lights are preferred most of the time.
 - No cell where you've already entered a grid-fill letter will be turned into a
   block. No consecutive group of filled cells that was not already a light will
   be turned into a light.

@@ -1,5 +1,17 @@
 # Changelog
 
+### Exet v1.11, November 27, 2026
+
+- Add an autofill option, "Place preferred fills symmetrically", which
+  disallows candidates where a preferred fill is placed in a light whose
+  symmetric counterpart has a non-preferred fill (or has no remaining viable
+  preferred-fill choices). The checkbox is disabled on asymmetric grids or
+  when no preferred fills have been set.
+- When automagically adding bars to a barred grid, prefer candidate bars that
+  do not increase the number of lights (most of the time), producing denser
+  barred grids with more unches while keeping the total number of lights
+  around the target (e.g., ~40 lights on a 12x12 grid).
+
 ### Exet v1.10.5, November 25, 2026
 
 - At start-up, check that all js files have been loaded.

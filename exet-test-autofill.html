@@ -243,6 +243,100 @@ ExetTest.add('A finished run is not reported as aborted by a later rebuild', asy
   t.eq(exet.autofill.status, 'None', 'a rebuild afterwards starts a fresh panel, not an abort notice');
 });
 
+ExetTest.add('Place preferred fills symmetrically: checkbox disabled when asymmetric or no preferred fills', async t => {
+  try {
+    openSquare();
+    await ExetTest.until(() => exet.autofill, 3000, 'autofill object');
+    const box = document.getElementById('xet-autofill-sym-preflex');
+    const div = document.getElementById('xet-autofill-sym-preflex-div');
+    t.ok(box.disabled, 'disabled on a symmetric grid when no preferred fills are set');
+    t.ok(div.title.toLowerCase().indexOf('no preferred fills') >= 0,
+         'hover text explains no preferred fills: ' + div.title);
+
+    exet.setPreflex(['SMASH', 'TREES']);
+    t.ok(!box.disabled, 'enabled on a symmetric grid once preferred fills are set');
+
+    exet.setPreflex([]);
+    t.ok(box.disabled, 'disabled again when preferred fills are cleared');
+
+    exet.setPreflex(['SMASH', 'TREES']);
+    await loadPinned(['.????', '?????', '?????', '?????', '?????']);
+    const asymBox = document.getElementById('xet-autofill-sym-preflex');
+    const asymDiv = document.getElementById('xet-autofill-sym-preflex-div');
+    t.ok(asymBox.disabled, 'disabled on an asymmetric grid even with preferred fills');
+    t.ok(asymDiv.title.toLowerCase().indexOf('not symmetric') >= 0,
+         'hover text explains why it is disabled: ' + asymDiv.title);
+  } finally {
+    exet.setPreflex([]);
+  }
+});
+
+ExetTest.add('Place preferred fills symmetrically: hasAsymmetricPreflex and lookahead', async t => {
+  try {
+    await loadPinned(['SMASH', '?????', '?????', '?????', '?????']);
+    exet.setPreflex(['SMASH']);
+    exet.resetViability();
+    await ExetTest.until(() => !ExetTest.busy(), 10000, 'idle');
+    t.ok(exet.fillState.hasAsymmetricPreflex(exet.autofill),
+         'disallowed when symmetric light is unfilled and no preferred fill remains');
+
+    exet.setPreflex(['SMASH', 'TREES']);
+    exet.resetViability();
+    await ExetTest.until(() => !ExetTest.busy(), 10000, 'idle');
+    t.ok(!exet.fillState.hasAsymmetricPreflex(exet.autofill),
+         'allowed when symmetric light is unfilled and another preferred fill can fit');
+
+    await loadPinned(['?????', '?????', 'ANGEL', '?????', '?????']);
+    exet.setPreflex(['ANGEL']);
+    exet.resetViability();
+    await ExetTest.until(() => !ExetTest.busy(), 10000, 'idle');
+    t.ok(!exet.fillState.hasAsymmetricPreflex(exet.autofill),
+         'allowed for a single preferred fill in a self-symmetric light');
+  } finally {
+    exet.setPreflex([]);
+  }
+});
+
+ExetTest.add('Place preferred fills symmetrically: rejects asymmetric pinned grid and fills symmetrically', async t => {
+  try {
+    /** Pin a preferred fill in row 0 and a non-preferred fill in symmetric row 4. */
+    await loadPinned(['SMASH', '?????', '?????', '?????', 'ROUND']);
+    exet.setPreflex(['SMASH', 'TREES']);
+    exet.resetViability();
+    await ExetTest.until(() => !ExetTest.busy(), 10000, 'idle');
+    document.getElementById('xet-autofill-sym-preflex').checked = true;
+    startBtn().click();
+    t.ok(!exet.autofill.running, 'does not start on an already asymmetric preferred-fill grid');
+    t.ok(t.alerts.length > 0, 'alerts the user about the asymmetry: ' + t.alerts.join(' | '));
+    t.alerts.length = 0;
+
+    /** Now autofill an open 5x5 with SMASH and TREES as preferred fills. */
+    openSquare();
+    await ExetTest.until(() => exet.autofill, 3000, 'autofill object');
+    exet.setPreflex(['SMASH', 'TREES']);
+    exet.resetViability();
+    await ExetTest.until(() => !ExetTest.busy(), 10000, 'idle');
+    document.getElementById('xet-autofill-sym-preflex').checked = true;
+    const status = await runAutofill(t);
+    t.eq(status, 'Succeeded!', 'autofill succeeds with symmetric preferred fills');
+    if (status == 'Succeeded!') {
+      document.getElementById('xet-autofill-accept').click();
+      const {rows, cols} = gridWords();
+      const pref = new Set(['SMASH', 'TREES']);
+      for (const arr of [rows, cols]) {
+        for (let i = 0; i < 5; i++) {
+          if (pref.has(arr[i])) {
+            t.ok(pref.has(arr[4 - i]),
+                 `preferred fill ${arr[i]} at index ${i} is paired with preferred fill ${arr[4 - i]} at ${4 - i}`);
+          }
+        }
+      }
+    }
+  } finally {
+    exet.setPreflex([]);
+  }
+});
+
 ExetTest.start('Exet Test: autofill and viability', `
   A 5x5 open grid is filled from a ~40-word lexicon (a double word square is hidden in it).
   <b>Manual checks:</b>

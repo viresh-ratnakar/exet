@@ -92,7 +92,8 @@ Exet.prototype.createsFullSpan = function(isBlock, isRow, span, k1, k2) {
 }
 
 /**
- * Returns array of [i, j, divider, score] entries, sorted by descending scores.
+ * Returns array of [i, j, divider, score, numLights] entries, sorted by
+ * descending scores.
  * rowcols should be the returned array from getMutableRowCols().
  * Does NOT modify fill.
  */
@@ -163,7 +164,9 @@ Exet.prototype.getMutableCells = function(
       child.killInvalidatedClues();
       const score = child.getScoreForGridding();
       if (score > 0) {
-        mutables.push([row, col, divider, score]);
+        mutables.push([
+          row, col, divider, score, Object.keys(child.clues).length,
+        ]);
       }
     }
     this.setBarOrBlock(grid, row, col, divider, 'unset');
@@ -188,11 +191,25 @@ Exet.prototype.automagicGridInner = function(
   const candidates = this.getMutableCells(
       fill, analysis, useBlocks, hasUnches, rowcols,
       10 /* limit */);
+  const origNumLights = Object.keys(this.puz.clues).length;
   let numLights = 0;
   let rev = 0;
   let numAdded = 0;
   let row = -1, col = -1, divider = null, score = 0;
   if (candidates.length > 0) {
+    /**
+     * For barred grids, prefer bars that do not increase the number of lights
+     * (most of the time, so we still split lights and reach targetNumLights
+     * while adding more bars/unches).
+     */
+    if (!useBlocks && Math.random() < 0.8) {
+      candidates.sort((a, b) => {
+        const aIncr = a[4] > origNumLights ? 1 : 0;
+        const bIncr = b[4] > origNumLights ? 1 : 0;
+        if (aIncr != bIncr) return aIncr - bIncr;
+        return b[3] - a[3];
+      });
+    }
     /**
      * We look at the top 3 candidates only.
      */
@@ -202,7 +219,7 @@ Exet.prototype.automagicGridInner = function(
     numAdded = this.setBarOrBlock(this.puz.grid, row, col, divider, 'set');
     numLights = this.killInvalidatedClues();
   } else {
-    numLights = Object.keys(this.puz.clues).length;
+    numLights = origNumLights;
   }
   const divCount = numAdded + (useBlocks ? analysis.numBlocks() : analysis.numBars());
   const done = (numLights >= targetNumLights) || (divCount >= targetNumDiv) ||
