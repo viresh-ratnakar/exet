@@ -1,5 +1,13 @@
 # Changelog
 
+### Exet v1.11.1, November 28, 2026
+
+- Add `numShortLights()` (and `numLights()` / `shortLightsOK()`) to
+  `ExetAnalysis` to count lights of length 4 or less.
+- Enforce that the number of short lights (length <= 4) does not exceed
+  `Math.ceil(numLights / 6)` during automagic and assistive grid creation,
+  and report this check in the Analysis tab.
+
 ### Exet v1.11, November 27, 2026
 
 - Add an autofill option, "Place preferred fills symmetrically", which

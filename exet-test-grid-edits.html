@@ -197,6 +197,20 @@ ExetTest.add('Clear all markings removes circles, prefills, ninas and colours', 
   t.ok(t.alerts.some(a => a.indexOf('[confirm]') >= 0), 'the user was asked to confirm');
 });
 
+ExetTest.add('ExetAnalysis: numShortLights() and shortLightsOK() check length <= 4 limit', async t => {
+  await fresh();
+  let a = new ExetAnalysis(exet.puz.grid, 5, 5, 1);
+  t.eq(a.numLights(), 10, 'open 5x5 has 10 lights');
+  t.eq(a.numShortLights(), 0, 'open 5x5 has 0 short lights');
+  t.ok(a.shortLightsOK(), '0 <= ceil(10/6) = 2');
+  // Add a symmetric pair of blocks at (0,0) and (4,4): creates 4 lights of length 4.
+  press('.', 0, 0);
+  a = new ExetAnalysis(exet.puz.grid, 5, 5, 1);
+  t.eq(a.numLights(), 10, 'still 10 lights');
+  t.eq(a.numShortLights(), 4, '4 lights of length 4');
+  t.ok(!a.shortLightsOK(), '4 > ceil(10/6) = 2');
+});
+
 ExetTest.start('Exet Test: grid edits', `
   <b>Manual checks:</b>
   <ol style="margin:2px 0">

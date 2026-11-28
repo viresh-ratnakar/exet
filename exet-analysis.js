@@ -316,6 +316,46 @@ class ExetAnalysis {
   }
 
   /**
+   * Returns the total number of across and down lights.
+   */
+  numLights() {
+    let count = 0;
+    for (let i = 0; i < this.h; i++) {
+      count += this.acrossSpans(i).length;
+    }
+    for (let j = 0; j < this.w; j++) {
+      count += this.downSpans(j).length;
+    }
+    return count;
+  }
+
+  /**
+   * Returns the number of lights of length 4 or less.
+   */
+  numShortLights() {
+    let count = 0;
+    for (let i = 0; i < this.h; i++) {
+      for (const span of this.acrossSpans(i)) {
+        if (span[1] <= 4) count++;
+      }
+    }
+    for (let j = 0; j < this.w; j++) {
+      for (const span of this.downSpans(j)) {
+        if (span[1] <= 4) count++;
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Returns true if the number of short lights (length <= 4) does not exceed
+   * Math.ceil(numLights / 6).
+   */
+  shortLightsOK() {
+    return this.numShortLights() <= Math.ceil(this.numLights() / 6);
+  }
+
+  /**
    * Checks a barred grid against "WSJ" unches specs:
    * len <= 5 at most 1
    * len >= 6 <= 7 at most 2
@@ -1036,6 +1076,18 @@ Exet.prototype.updateAnalysis = function(elt) {
       this.addStat(stats, key, details, bad);
     }
     html += `<li><span${someBad ? ' class="xet-red"' : ''}>Num-unches + light-lengths distribution</span>:<br>${this.plotStats(stats)}</li>`;
+  }
+
+  if (layers3d == 1) {
+    const numLights = analysis.numLights();
+    const numShortLights = analysis.numShortLights();
+    const maxShortLights = Math.ceil(numLights / 6);
+    const shortLabel = (numShortLights == 1) ? 'short light' : 'short lights';
+    if (numShortLights > maxShortLights) {
+      html += `<li class="xet-red"><i>Too many (${numShortLights}) ${shortLabel} of length &lt;= 4 (recommended max: ${maxShortLights} out of ${numLights})</i></li>`;
+    } else {
+      html += `<li>${numShortLights} ${shortLabel} of length &lt;= 4 (recommended max: ${maxShortLights} out of ${numLights})</li>`;
+    }
   }
 
   const throughCuts = analysis.minThroughCuts();

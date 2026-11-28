@@ -159,7 +159,8 @@ Exet.prototype.getMutableCells = function(
             (analysis.barredGridUnchesOK() && analysis.maxCollinearBarsOK()))) ||
          (!hasUnches && analysis.doublyCheckedOK() &&
            analysis.maxCollinearBlocksOK())) &&
-        analysis.throughCutsBigEnough()) {
+        analysis.throughCutsBigEnough() &&
+        analysis.shortLightsOK()) {
       const child = new ExetFillState(fill);
       child.killInvalidatedClues();
       const score = child.getScoreForGridding();

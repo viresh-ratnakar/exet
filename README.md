@@ -2,7 +2,7 @@
 
 ## A web app for crossword construction
 
-#### Version: Exet v1.11, November 27, 2026
+#### Version: Exet v1.11.1, November 28, 2026
 
 #### Author: Viresh Ratnakar
 
@@ -1687,6 +1687,8 @@ creating a new blank grid or whether you invoke it on an existing grid):
 - No cell where you've already entered a grid-fill letter will be turned into a
   block. No consecutive group of filled cells that was not already a light will
   be turned into a light.
+- The number of short lights (length 4 or less) does not exceed
+  `Math.ceil(numLights / 6)`.
 - Symmetry is maintained, unless the "Allow asymmetry" preference has been
   selected in the Edit menu.
 - The above procedure loops until a heuristically-determined minimum number of
