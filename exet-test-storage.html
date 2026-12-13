@@ -298,6 +298,44 @@ ExetTest.add('Damaged preferred-words data does not stop saving or retrieving', 
   t.eq(threw, '', 'retrieving from damaged data does not throw either');
 });
 
+ExetTest.add('Backup survives a damaged preferred-words entry', async t => {
+  resetStorage();
+  const id = 'xet-test-bk-dmgpref';
+  LS().setItem(id, synthPuzzle(id, 2, 3600000));
+  const pkey = REVMGR().keyPrefUnpref(id, true);
+  LS().setItem(pkey, '{"bad": [');
+  let threw = '';
+  let backup;
+  try { backup = withDownloadCaptured(() => REVMGR().saveAllRevisions()); } catch (err) { threw = String(err); }
+  t.eq(threw, '', 'saveAllRevisions does not throw on damaged pref data');
+  const parsed = backup && backup.json ? JSON.parse(backup.json) : {};
+  t.ok(parsed[id], 'backup still contains the crossword');
+});
+
+ExetTest.add('flushPendingSave(): persists a pending throttled save immediately', async t => {
+  resetStorage();
+  const id = 'xet-test-flush';
+  await ExetTest.loadSpecs(ExetTest.openGridSpecs(id, 5, 5));
+  const before = numRevs(id);
+  exet.puz.clues['A1'].clue = 'Edited right before reload (5)';
+  REVMGR().throttledSaveRev(REVMGR().REV_CLUE_CHANGE);
+  t.ok(REVMGR().throttleRevTimer !== null, 'save is pending in timer');
+  REVMGR().flushPendingSave();
+  t.eq(REVMGR().throttleRevTimer, null, 'timer cleared');
+  t.eq(numRevs(id), before + 1, 'pending revision was saved immediately');
+});
+
+ExetTest.add('chooseRev(): damaged stored JSON does not throw', async t => {
+  resetStorage();
+  const id = 'xet-test-choose-dmg';
+  LS().setItem(id, '{"id": "xet-test-choose-dmg", "revs": [');
+  REVMGR().idChoice = id;
+  let threw = '';
+  try { REVMGR().chooseRev(); } catch (err) { threw = String(err); }
+  t.eq(threw, '', 'chooseRev does not throw on damaged JSON');
+  t.eq(REVMGR().storedRevs, null, 'storedRevs is null');
+});
+
 ExetTest.start('Exet Test: revisions, backup, merge, auto-free', `
   Uses an in-memory localStorage, so your real crosswords are safe.
   Two checks here ("Backup includes every crossword..." and "Auto-free...") exercise a hazard:

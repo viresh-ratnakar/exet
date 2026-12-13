@@ -2,7 +2,7 @@
 
 ## A web app for crossword construction
 
-#### Version: Exet v1.11.1, November 28, 2026
+#### Version: Exet v1.11.2, December 13, 2026
 
 #### Author: Viresh Ratnakar
 

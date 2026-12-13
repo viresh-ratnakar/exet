@@ -1,5 +1,40 @@
 # Changelog
 
+### Exet v1.11.2, December 13, 2026
+
+- Tighten Nutrimatic queries for hidden and reverse-hidden wordplay
+  (`nutrHiddenParam()` and `nutrRevHiddenParam()`) by wrapping `AA*` inside
+  the prefix/suffix quotes (`"AA*<first>"<middle>"<last>AA*"`), avoiding
+  extraneous spaces/words before or after the fodder while still allowing
+  spaces within the hidden word.
+- Harden printing, PDF/SVG export, and clipboard copying:
+  - In `printWindower()`, reuse the versioned `exolve-m.js`/`exolve-m.css`
+    URLs loaded by the page so the popup hits the browser cache, escape
+    special characters in the embedded Exolve template literal, alert the user
+    if pop-ups are blocked, and close via `afterprint` (or a short timeout for
+    SVG downloads) instead of closing synchronously.
+  - In `toClipboard()`, prefer `navigator.clipboard.writeText()` with a
+    fallback to `document.execCommand("copy")` and report failure accurately.
+- Harden startup, script loading, and version checks:
+  - Extend `exetMissingScripts()` to also verify the Exolve scripts.
+  - Bust cache on `exet-version.txt` and compare against the running version
+    on initial load so stale cached tabs are detected immediately.
+  - Use `exetConfig.language`/`exetConfig.script` in `ExetRevManager` so a
+    failed non-English lexicon load doesn't crash before `exetLexiconInit()`.
+- Harden `localStorage` and file reading:
+  - Probe `setItem`/`removeItem` in `exetStorageAvailable()` to detect
+    read-only storage while still allowing Exet to open when storage is merely
+    full with existing puzzles.
+  - Flush pending throttled revision saves on `pagehide` and
+    `visibilitychange` (`hidden`).
+  - Guard against null values, damaged JSON in `chooseRev()` and
+    `saveAllRevisions()`, uninitialized `exet` in `saveLocal()`, and
+    interrupted `getLocalStorageLeft()` probes (`try`/`finally`).
+  - Add `FileReader` `onerror` alerts in `exetLoadFile()` and
+    `mergeRevisionsFile()`.
+- Update Exolve dependency to v1.74.10 (deferred `URL.revokeObjectURL()` in
+  `fileDownload()`).
+
 ### Exet v1.11.1, November 28, 2026
 
 - Add `numShortLights()` (and `numLights()` / `shortLightsOK()`) to

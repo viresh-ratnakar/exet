@@ -15,7 +15,13 @@ Exet.prototype.getLocalStorageUsed = function() {
   let s = 0;
   for (let idx = 0; idx < window.localStorage.length; idx++) {
     const id = window.localStorage.key(idx);
-    s += window.localStorage.getItem(id).length;
+    if (id === null) {
+      continue;
+    }
+    const val = window.localStorage.getItem(id);
+    if (val !== null) {
+      s += val.length;
+    }
   }
   return s;
 }
@@ -28,17 +34,23 @@ Exet.prototype.getLocalStorageLeft = function() {
   const tempKey = '42-exet-cap-42-';
   const limit = 20;
   let s = 0;
-  for (let i = 0; i < limit; i++) {
-    // Only count up to 10 MB
-    try {
-      window.localStorage.setItem(tempKey + i, k500);
-      s += k500.length;
-    } catch (err) {
-      break;
+  try {
+    for (let i = 0; i < limit; i++) {
+      // Only count up to 10 MB
+      try {
+        window.localStorage.setItem(tempKey + i, k500);
+        s += k500.length;
+      } catch (err) {
+        break;
+      }
     }
-  }
-  for (let i = 0; i < limit; i++) {
-    window.localStorage.removeItem(tempKey + i);
+  } finally {
+    for (let i = 0; i < limit; i++) {
+      try {
+        window.localStorage.removeItem(tempKey + i);
+      } catch (err) {
+      }
+    }
   }
   return s;
 }
@@ -149,7 +161,8 @@ function ExetRevManager() {
   /* State for throttled revision-saving */
   this.throttleRevTimer = null;
   this.saveLagMS = 5000
-  this.throttlingLastRev = 0;
+  this.throttlingRevType = 0;
+  this.throttlingDetails = '';
 
   /**
    * Special localStorage key for storing preferences and state,
@@ -160,7 +173,7 @@ function ExetRevManager() {
   const maxCharCodes = exetConfig.maxCharCodes ?? 1;
   if ('en' != exetConfig.language || 'Latin' != exetConfig.script ||
       maxCharCodes != 1) {
-    this.SPECIAL_KEY += `-${exetLexicon.language}-${exetLexicon.script}` +
+    this.SPECIAL_KEY += `-${exetConfig.language}-${exetConfig.script}` +
                         `-${maxCharCodes}`;
   }
 
@@ -170,6 +183,7 @@ function ExetRevManager() {
 
 ExetRevManager.prototype.skippableKey = function(id) {
   return (id.startsWith(this.SPECIAL_KEY_PREFIX) ||
+          id.startsWith('42-exet-cap-42-') ||
           id.startsWith('xlvstate:') ||
           id == '42-xlvp-player-state');
 }
@@ -213,6 +227,9 @@ ExetRevManager.prototype.choosePuzRev = function(params) {
         continue;
       }
       const storedJson = window.localStorage.getItem(id);
+      if (storedJson === null) {
+        continue;
+      }
       let lsUsed = storedJson.length + this.sizeOfPrefUnpref(id);
       let stored = '';
       try {
@@ -516,7 +533,11 @@ ExetRevManager.prototype.chooseRev = function() {
   if (!stored) {
     return;
   }
-  this.storedRevs = JSON.parse(stored);
+  this.storedRevs = this.parseStored(stored, this.idChoice);
+  if (!this.storedRevs || !Array.isArray(this.storedRevs.revs)) {
+    this.storedRevs = null;
+    return;
+  }
   let html = '';
   for (let idx = this.storedRevs.revs.length - 1; idx >= 0; idx--) {
     let rev = this.storedRevs.revs[idx];
@@ -573,7 +594,9 @@ ExetRevManager.prototype.saveLocal = function(k, v) {
   try {
     window.localStorage.setItem(k, v);
   } catch (err) {
-    exet.checkStorage();
+    if (exet && exet.lsUsedSpan) {
+      exet.checkStorage();
+    }
     alert('No available local storage left. Please use the ' +
           '"Manage local storage" menu option to free up some space.');
     console.log('Could not save value of length ' + v.length + ' for key: ' + k)
@@ -793,16 +816,38 @@ ExetRevManager.prototype.throttledSaveRev = function(revType, details="") {
   }
   this.throttleRevTimer = null;
   this.throttlingRevType = 0;
+  this.throttlingDetails = '';
   if (urgent) {
     this.saveRev(revType, details)
     return
   }
   this.throttlingRevType = revType;
+  this.throttlingDetails = details;
   this.throttleRevTimer = setTimeout(() => {
     this.saveRev(revType, details)
     this.throttleRevTimer = null;
     this.throttlingRevType = 0;
+    this.throttlingDetails = '';
   }, this.saveLagMS);
+}
+
+/**
+ * Immediately flushes any pending throttled revision save (e.g., on pagehide
+ * or visibilitychange to hidden, so recent edits are not lost on reload/close).
+ */
+ExetRevManager.prototype.flushPendingSave = function() {
+  if (!this.throttleRevTimer) {
+    return;
+  }
+  clearTimeout(this.throttleRevTimer);
+  const revType = this.throttlingRevType;
+  const details = this.throttlingDetails;
+  this.throttleRevTimer = null;
+  this.throttlingRevType = 0;
+  this.throttlingDetails = '';
+  if (revType) {
+    this.saveRev(revType, details);
+  }
 }
 
 /**
@@ -844,6 +889,9 @@ ExetRevManager.prototype.saveAllRevisions = function() {
       continue;
     }
     const storedJson = window.localStorage.getItem(id);
+    if (storedJson === null) {
+      continue;
+    }
     let storedRevs = null;
     try {
       storedRevs = JSON.parse(storedJson);
@@ -861,7 +909,10 @@ ExetRevManager.prototype.saveAllRevisions = function() {
       const key = this.keyPrefUnpref(id, isPref);
       const data = window.localStorage.getItem(key);
       if (data) {
-        storage[key] = JSON.parse(data);
+        const parsed = this.parseStored(data, key);
+        if (parsed) {
+          storage[key] = parsed;
+        }
       }
     }
   }
@@ -883,8 +934,11 @@ ExetRevManager.prototype.saveAllRevisions = function() {
  */
 ExetRevManager.prototype.mergeRevisionsFile = function() {
   exetModals.hide();
-  let fr = new FileReader(); 
-  fr.onload = function(){ 
+  let fr = new FileReader();
+  fr.onerror = function() {
+    alert('Could not read the saved revisions file.');
+  };
+  fr.onload = function(){
     let allSavedRevs = {}
     try {
       allSavedRevs = JSON.parse(fr.result);
@@ -898,6 +952,9 @@ ExetRevManager.prototype.mergeRevisionsFile = function() {
         continue;
       }
       const storedJson = window.localStorage.getItem(id);
+      if (storedJson === null) {
+        continue;
+      }
       let storedRevs = null;
       try {
         storedRevs = JSON.parse(storedJson);

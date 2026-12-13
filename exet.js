@@ -24,7 +24,7 @@ SOFTWARE.
 The latest code and documentation for Exet can be found at:
 https://github.com/viresh-ratnakar/exet
 
-Current version: v1.11.1, November 28, 2026
+Current version: v1.11.2, December 13, 2026
 */
 
 function ExetModals() {
@@ -138,7 +138,7 @@ ExetModals.prototype.hide = function() {
  * UI around the new puzzle.
  */
 function Exet() {
-  this.version = 'v1.11.1, November 28, 2026';
+  this.version = 'v1.11.2, December 13, 2026';
   this.puz = null;
   this.prefix = '';
   this.suffix = '';
@@ -3268,35 +3268,55 @@ Exet.prototype.download = function(solved=true) {
  * actionScript should be single-line JS terminated with semicolon.
  * It should use single quotes for strings. It can use the variable
  * "pxlv" to access the Exolve puzzle.
+ * If closeOnAfterPrint is true, the popup is destroyed and closed on the
+ * 'afterprint' event rather than immediately after actionScript.
  */
-Exet.prototype.printWindower = function(actionScript, solved) {
+Exet.prototype.printWindower = function(actionScript, solved,
+                                        closeOnAfterPrint=false) {
   const tempId = `tmp-xlv-${Math.random().toString(36).substring(2, 8)}`;
   const revealer = (solved ?
       'pxlv.showNinasOnRevealAll = true; pxlv.revealAll(false);' :
       'pxlv.clearAll(false);') +
     'pxlv.deactivator();';
+  const cssLink = document.querySelector('link[href*="exolve-m.css"]');
+  const jsScript = document.querySelector('script[src*="exolve-m.js"]');
+  const exolveCssHref = (cssLink && cssLink.getAttribute('href')) || 'exolve-m.css';
+  const exolveJsSrc = (jsScript && jsScript.getAttribute('src')) || 'exolve-m.js';
+  const escapedExolve = this.getExolve(tempId, false, solved)
+      .replace(/\\/g, '\\\\')
+      .replace(/`/g, '\\`')
+      .replace(/\$\{/g, '\\${')
+      .replace(/<\/script/gi, '<\\/script');
+  const closer = closeOnAfterPrint ?
+      'window.addEventListener(\'afterprint\', function() { ' +
+          'pxlv.destroy(true); window.close(); });' :
+      'setTimeout(function() { pxlv.destroy(true); window.close(); }, 1000);';
+  const bodyOnload = closeOnAfterPrint ?
+      (revealer + closer + actionScript) :
+      (revealer + actionScript + closer);
   const html = '' +
         '<!DOCTYPE html>\n' +
         '<html lang="en">\n' +
         '<head>\n' +
         '<meta charset="utf-8"/>\n' +
         '<meta name="viewport" content="width=device-width, initial-scale=1"/>\n' +
-        '<link rel="stylesheet" type="text/css" href="exolve-m.css"/>\n' +
-        '<script src="exolve-m.js"><\/script>\n' +
+        '<link rel="stylesheet" type="text/css" href="' + exolveCssHref + '"/>\n' +
+        '<script src="' + exolveJsSrc + '"><\/script>\n' +
         '<\/head>\n' +
-        '<body ' +
-        'onload="' +
-        revealer +
-        actionScript +
-        'pxlv.destroy(true);window.close();">\n' +
+        '<body onload="' + bodyOnload + '">\n' +
         '<script>\n' +
-        'const pxlv = createExolve(`' +  '\n' +
-        this.getExolve(tempId, false, solved) +
+        'const pxlv = createExolve(`' + '\n' +
+        escapedExolve +
         '`);\n' +
         '<\/script>\n' +
         '<\/body>\n' +
-        '<\/html>\n'
+        '<\/html>\n';
   const pwin = window.open('', '', 'left=0,top=0,width=1000,height=1500');
+  if (!pwin) {
+    alert('Could not open a pop-up window. Please allow pop-ups for this ' +
+          'site and try again.');
+    return;
+  }
   pwin.document.write(html);
   pwin.document.close();
   pwin.focus();
@@ -3306,7 +3326,7 @@ Exet.prototype.saveGridSvg = function(solved=true) {
   const fileName = "exet-" + this.fileTitle() +
                    (solved ? "-solution-grid.svg" : "-blank-grid.svg");
   const actionScript = `pxlv.saveGridSvgFile('${fileName}');`;
-  this.printWindower(actionScript, solved);
+  this.printWindower(actionScript, solved, false);
   exetModals.hide()
 }
 
@@ -3316,7 +3336,7 @@ Exet.prototype.print = function(solved=true) {
    * in Windows (Chrome/Edge).
    */
   const actionScript = 'document.execCommand(\'print\');';
-  this.printWindower(actionScript, solved);
+  this.printWindower(actionScript, solved, true);
   exetModals.hide()
 }
 
@@ -3340,17 +3360,37 @@ Exet.prototype.toClipboard = function(solved=true, inpid) {
   let suffix = '' +
       '  `, "' + id + '");\n' +
       '<\/script>\n'
-  inp.value = prefix + this.getExolve('', false, solved) +
-              suffix;
+  const text = prefix + this.getExolve('', false, solved) + suffix;
+  inp.value = text;
 
-  inp.select();
-  inp.setSelectionRange(0, inp.value.length);
-  document.execCommand("copy");
-  setTimeout(() => {
-    inp.value = ''
-    exetModals.hide()
-    alert('Exolve widget code has been copied to clipboard')
-  }, 1000);
+  const done = (ok) => {
+    setTimeout(() => {
+      inp.value = '';
+      exetModals.hide();
+      if (ok) {
+        alert('Exolve widget code has been copied to clipboard');
+      } else {
+        alert('Could not copy to clipboard automatically. Please try again ' +
+              'or download the Exolve HTML file instead.');
+      }
+    }, 1000);
+  };
+  const fallbackCopy = () => {
+    let ok = false;
+    try {
+      inp.select();
+      inp.setSelectionRange(0, inp.value.length);
+      ok = document.execCommand("copy");
+    } catch (err) {
+      console.log('Clipboard fallback copy failed: ' + err);
+    }
+    done(ok);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => done(true), fallbackCopy);
+  } else {
+    fallbackCopy();
+  }
 }
 
 Exet.prototype.downloadDotPuz = function() {
@@ -3456,8 +3496,8 @@ Exet.prototype.nutrHiddenParam = function(s) {
   const sL = exetLexicon.lcLettersOf(s);
   if (sL.length < 2) return s;
   const last = sL.length - 1;
-  return 'A*"A' + sL[0] + '"' + sL.slice(1, last).join('') +
-         '"' + sL[last] + 'A"A*';
+  return '"AA*' + sL[0] + '"' + sL.slice(1, last).join('') +
+         '"' + sL[last] + 'AA*"';
 }
 
 /** Nutrimatic-specific maker */
@@ -3466,8 +3506,8 @@ Exet.prototype.nutrRevHiddenParam = function(s) {
   if (sL.length < 2) return s;
   sL.reverse();
   const last = sL.length - 1;
-  return 'A*"A' + sL[0] + '"' + sL.slice(1, last).join('') +
-         '"' + sL[last] + 'A"A*';
+  return '"AA*' + sL[0] + '"' + sL.slice(1, last).join('') +
+         '"' + sL[last] + 'AA*"';
 }
 
 /** Nutrimatic-specific maker: first letters of successive words */
@@ -7033,7 +7073,7 @@ Exet.prototype.checkVersion = function() {
       }
     }
   };
-  xhttp.open("GET", "exet-version.txt", true);
+  xhttp.open("GET", "exet-version.txt?_=" + Date.now(), true);
   xhttp.send();
 }
 
@@ -7055,10 +7095,22 @@ Exet.prototype.periodicChecks = function() {
 }
 
 Exet.prototype.finishSetup = function() {
-  this.versionText = '';
+  this.versionText = this.version ? this.version.split(',')[0].trim() : '';
   this.periodicChecks();
   /** Check every 10 minutes */
   setInterval(this.periodicChecks.bind(this), 10 * 60 * 1000);
+
+  const flushHandler = () => {
+    if (exetRevManager) {
+      exetRevManager.flushPendingSave();
+    }
+  };
+  window.addEventListener('pagehide', flushHandler);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      flushHandler();
+    }
+  });
 
   const reposHandler = this.throttledReposition.bind(this);
   window.addEventListener('scroll', reposHandler);
@@ -7318,7 +7370,10 @@ function exetBlank3D(w3d, layers3d, d3d, id='') {
  */
 function exetLoadFile() {
   exet.exitGridBuildingMode();
-  let fr = new FileReader(); 
+  let fr = new FileReader();
+  fr.onerror = function() {
+    alert('Could not read the selected file.');
+  };
   fr.onload = function(){ 
     const buffer = fr.result;
     const utf8decoder = new TextDecoder();
@@ -7587,6 +7642,12 @@ function exetRestoreLast() {
  */
 function exetMissingScripts() {
   const checks = [
+    ['exolve-m.js', () => typeof Exolve],
+    ['exolve-from-puz.js', () => typeof exolveFromPuz],
+    ['exolve-from-ipuz.js', () => typeof exolveFromIpuz],
+    ['exolve-to-puz.js', () => typeof exolveToPuz],
+    ['exolve-to-ipuz.js', () => typeof exolveToIpuz],
+    ['exolve-exost.js', () => typeof ExolveExost],
     ['exet-analysis.js', () => typeof ExetAnalysis],
     ['exet-storage.js', () => typeof Exet.prototype.checkLocalStorage],
     ['exet-grid-edits.js', () => typeof Exet.prototype.exitGridBuildingMode],
@@ -7653,11 +7714,28 @@ function exetInit() {
 /**
  * Returns whether localStorage can be used. (Merely touching
  * window.localStorage throws in some browser settings, such as when all
- * cookies are blocked.)
+ * cookies are blocked, and setItem() throws in some read-only/private modes.
+ * If localStorage is merely full with existing data, still return true so
+ * Exet can open and let the user free up space.)
  */
 function exetStorageAvailable() {
   try {
-    return !!window.localStorage;
+    const ls = window.localStorage;
+    if (!ls) {
+      return false;
+    }
+    const probeKey = '42-exet-42-probe';
+    try {
+      ls.setItem(probeKey, '1');
+      ls.removeItem(probeKey);
+      return true;
+    } catch (err) {
+      const isQuota = err && (
+          err.name == 'QuotaExceededError' ||
+          err.name == 'NS_ERROR_DOM_QUOTA_REACHED' ||
+          err.code == 22 || err.code == 1014);
+      return isQuota && ls.length > 0;
+    }
   } catch (err) {
     return false;
   }

@@ -116,7 +116,7 @@ if (CASE == 'state') {
     }
   });
 
-  ExetTest.add('exetStorageAvailable(): false when merely touching localStorage throws', async t => {
+  ExetTest.add('exetStorageAvailable(): false when touching localStorage or writing fails, true when merely full', async t => {
     t.eq(exetStorageAvailable(), true, 'true normally');
     const desc = Object.getOwnPropertyDescriptor(window, 'localStorage');
     Object.defineProperty(window, 'localStorage', {get: () => { throw new Error('SecurityError'); }, configurable: true});
@@ -126,7 +126,55 @@ if (CASE == 'state') {
     } finally {
       Object.defineProperty(window, 'localStorage', desc);
     }
+    const origSetItem = LS().setItem;
+    LS().setItem = () => { const e = new Error('read-only'); e.name = 'SecurityError'; throw e; };
+    try {
+      t.eq(exetStorageAvailable(), false, 'false when setItem throws SecurityError');
+    } finally {
+      LS().setItem = origSetItem;
+    }
+    LS().setItem('xet-test-existing', '1');
+    LS().setItem = () => { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; };
+    try {
+      t.eq(exetStorageAvailable(), true, 'true when QuotaExceededError with existing data');
+    } finally {
+      LS().setItem = origSetItem;
+      LS().removeItem('xet-test-existing');
+    }
     t.eq(exetStorageAvailable(), true, 'true again afterwards');
+  });
+
+  ExetTest.add('exetMissingScripts(): checks both Exolve and Exet scripts', async t => {
+    t.eq(exetMissingScripts(), [], 'no missing scripts when everything is loaded');
+  });
+
+  ExetTest.add('printWindower(): handles blocked pop-ups and escapes special chars', async t => {
+    await goodPuzzle('xet-test-print-win');
+    exet.puz.clues['A1'].clue = 'Clue with `backtick`, ${interp}, \\slash, and <' + '/script> (5)';
+    const origOpen = window.open;
+    try {
+      window.open = () => null;
+      const threw = tryit(() => exet.print(true));
+      t.eq(threw, '', 'blocked pop-up does not throw');
+      t.ok(t.alerts.some(a => a.indexOf('pop-up') >= 0), 'alerts user about blocked pop-up');
+
+      let written = '';
+      window.open = () => ({
+        document: {
+          write: (s) => { written += s; },
+          close: () => {},
+        },
+        focus: () => {},
+      });
+      exet.print(true);
+      t.ok(written.indexOf('\\`backtick\\`') >= 0, 'escapes backticks');
+      t.ok(written.indexOf('\\${interp}') >= 0, 'escapes ${...}');
+      t.ok(written.indexOf('\\\\slash') >= 0, 'escapes backslashes');
+      t.ok(written.indexOf('<\\/script>') >= 0, 'escapes closing script tag');
+      t.ok(written.indexOf('afterprint') >= 0, 'uses afterprint to close print window');
+    } finally {
+      window.open = origOpen;
+    }
   });
 
   /** Makes sure that there is a good current puzzle, with this id. */
