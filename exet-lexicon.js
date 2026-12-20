@@ -259,7 +259,7 @@ function exetLexiconInit() {
   };
 
   /**
-   * Remove all punctuation, normalize spaces, only retain
+   * Remove HTML tags and all punctuation, normalize spaces, only retain
    * letters and dashes and quotes and spaces. Applied to clue texts,
    * preferred/disallowed entries, custom wordlist lines.
    * @param {=boolean} forDeduping: true if dashes and quotes should be turned
@@ -268,7 +268,9 @@ function exetLexiconInit() {
    */
   exetLexicon.depunct = function(s, forDeduping=false, toLower=true) {
     let out = '';
-    const parts = this.partsOf(s.replace(/\s+/g, ' '));
+    const stripped = s.replace(/<br\s*\/?>/gi, ' ').replace(
+        /<\/?[a-zA-Z][^>]*>/g, '');
+    const parts = this.partsOf(stripped.replace(/\s+/g, ' '));
     for (let c of parts) {
       if (forDeduping && (c == '-' || c == "'")) {
         out += ' ';

@@ -1,5 +1,12 @@
 # Changelog
 
+### Exet v1.11.3, December 19, 2026
+
+- Strip HTML tags (such as `<i>`/`</i>`, replacing `<br>` with spaces) in
+  `exetLexicon.depunct()`.
+- Add a "Linking words from ClueClinic" link to the research/lists links in
+  `exet.html`.
+
 ### Exet v1.11.2, December 13, 2026
 
 - Tighten Nutrimatic queries for hidden and reverse-hidden wordplay

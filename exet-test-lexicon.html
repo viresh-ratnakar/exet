@@ -124,6 +124,19 @@ function runLexiconAssertions(t) {
 
   assert(JSON.stringify(exetLexicon.stemGroup(2)) === "[1,2]", "stemGroup(2) should be [1,2]");
 
+  assert(exetLexicon.depunct("<i>Italic</i> clue!") === "italic clue",
+         "depunct should strip <i> and </i> tags");
+  assert(exetLexicon.depunct("un<i>der</i>standing") === "understanding",
+         "depunct should strip inline tags without splitting words");
+  assert(exetLexicon.depunct("<b>Bold</b> and <span class='x'>styled</span>") === "bold and styled",
+         "depunct should strip HTML tags with attributes");
+  assert(exetLexicon.depunct("First<br>Second<br/>Third") === "first second third",
+         "depunct should replace <br> tags with spaces");
+  assert(exetLexicon.depunct("<i>Foo-bar</i>'s", true) === "foo bar s",
+         "depunct with forDeduping should strip HTML tags and split dashes/quotes");
+  assert(exetLexicon.depunct("a < b and c > d") === "a b and c d",
+         "depunct should not strip text between non-tag < and >");
+
   exetLexicon.preferRegion("Britain");
   const brit5 = exetLexicon.getLexChoices("?????");
   assert(!brit5.some(idx => exetLexicon.getLex(idx) === "COLOR"),
