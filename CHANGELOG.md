@@ -1,5 +1,12 @@
 # Changelog
 
+### Exet v1.11.4, December 19, 2026
+
+- Change the Save menu's "Download grid image SVG file..." option to
+  "Download grid image PNG file..." (saving `exet-<title>-solution-grid.png`
+  and `exet-<title>-blank-grid.png` via Exolve's `saveGridImgFile()`).
+- Update Exolve references to v1.75.
+
 ### Exet v1.11.3, December 19, 2026
 
 - Strip HTML tags (such as `<i>`/`</i>`, replacing `<br>` with spaces) in

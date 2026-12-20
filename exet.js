@@ -24,7 +24,7 @@ SOFTWARE.
 The latest code and documentation for Exet can be found at:
 https://github.com/viresh-ratnakar/exet
 
-Current version: v1.11.3, December 19, 2026
+Current version: v1.11.4, December 19, 2026
 */
 
 function ExetModals() {
@@ -138,7 +138,7 @@ ExetModals.prototype.hide = function() {
  * UI around the new puzzle.
  */
 function Exet() {
-  this.version = 'v1.11.3, December 19, 2026';
+  this.version = 'v1.11.4, December 19, 2026';
   this.puz = null;
   this.prefix = '';
   this.suffix = '';
@@ -1346,15 +1346,15 @@ Exet.prototype.makeExetTab = function() {
               (exet-<span class="xet-filetitle"></span>.ipuz)
           </div>
           <div class="xet-dropdown-item">
-            Download grid image SVG file...
+            Download grid image PNG file...
             <div class="xet-dropdown-submenu">
-              <div class="xet-dropdown-subitem" onclick="exet.saveGridSvg(true)">
+              <div class="xet-dropdown-subitem" onclick="exet.saveGridImg(true)">
                 With solutions<br>
-                (exet-<span class="xet-filetitle"></span>-solution-grid.svg)
+                (exet-<span class="xet-filetitle"></span>-solution-grid.png)
               </div>
-              <div class="xet-dropdown-subitem" onclick="exet.saveGridSvg(false)">
+              <div class="xet-dropdown-subitem" onclick="exet.saveGridImg(false)">
                 Without solutions<br>
-                (exet-<span class="xet-filetitle"></span>-blank-grid.svg)
+                (exet-<span class="xet-filetitle"></span>-blank-grid.png)
               </div>
             </div>
           </div>
@@ -3322,10 +3322,10 @@ Exet.prototype.printWindower = function(actionScript, solved,
   pwin.focus();
 }
 
-Exet.prototype.saveGridSvg = function(solved=true) {
+Exet.prototype.saveGridImg = function(solved=true, format='png') {
   const fileName = "exet-" + this.fileTitle() +
-                   (solved ? "-solution-grid.svg" : "-blank-grid.svg");
-  const actionScript = `pxlv.saveGridSvgFile('${fileName}');`;
+                   (solved ? "-solution-grid." : "-blank-grid.") + format;
+  const actionScript = `pxlv.saveGridImgFile('${fileName}', '${format}');`;
   this.printWindower(actionScript, solved, false);
   exetModals.hide()
 }

@@ -2,7 +2,7 @@
 
 ## A web app for crossword construction
 
-#### Version: Exet v1.11.3, December 19, 2026
+#### Version: Exet v1.11.4, December 19, 2026
 
 #### Author: Viresh Ratnakar
 
@@ -1176,11 +1176,11 @@ following, \<title\> in a filename stands for the puzzle title.
 - **Download IPUZ file (exet-\<title\>.ipuz)**: Download a .ipuz file. Note that
   .ipuz does not support many crossword features (afaik). The software will alert
   you if it is not able to provide a .ipuz download.
-- **Download grid image SVG file...**
-  - **With solutions (exet-\<title\>-solution-grid.svg)**: Download
-    the grid image as an SVG file, with solution letters (and ninas).
-  - **Without solutions (exet-\<title\>-blank-grid.svg)**: Download
-    the blank grid image as an SVG file, without solution letters or ninas.
+- **Download grid image PNG file...**
+  - **With solutions (exet-\<title\>-solution-grid.png)**: Download
+    the grid image as a PNG file, with solution letters (and ninas).
+  - **Without solutions (exet-\<title\>-blank-grid.png)**: Download
+    the blank grid image as a PNG file, without solution letters or ninas.
 - **Copy Exolve HTML widget code...**
   - **With solutions 📋**: Copy (into the clipboard)
     embeddable Exolve widget HTML code (with solvers able to check/see solutions).
