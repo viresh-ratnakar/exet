@@ -24,7 +24,7 @@ SOFTWARE.
 The latest code and documentation for Exet can be found at:
 https://github.com/viresh-ratnakar/exet
 
-Current version: v1.11.4, December 19, 2026
+Current version: v1.11.5, December 24, 2026
 */
 
 function ExetModals() {
@@ -138,7 +138,7 @@ ExetModals.prototype.hide = function() {
  * UI around the new puzzle.
  */
 function Exet() {
-  this.version = 'v1.11.4, December 19, 2026';
+  this.version = 'v1.11.5, December 24, 2026';
   this.puz = null;
   this.prefix = '';
   this.suffix = '';
@@ -626,7 +626,8 @@ Exet.prototype.setPuzzle = function(puz) {
     const parseEnum = this.puz.parseEnum(clue.clue);
     if (!parseEnum.enumStr && clue.enumStr) {
       // Restore enum hidden by *
-      clue.clue += ' ' + clue.enumStr;
+      clue.clue += ' ' + clue.enumStr +
+                   (clue.enumParse && clue.enumParse.countShared ? '+' : '');
       clueChanges = true;
       continue;
     }
@@ -5004,14 +5005,16 @@ Exet.prototype.handleClueChange = function() {
 
   this.saveCursor();
 
-  const expEnumLen = this.puz.getAllCells(ci).length;
-  console.assert(expEnumLen > 0, ci);
   this.stripInputLF(currClueText);
   let clue = currClueText.innerText;
   const savedClue = clue;
   clue = clue.trim();
   const oldEnumParse = this.puz.parseEnum(theClue.clue);
   let enumParse = this.puz.parseEnum(clue);
+  theClue.enumParse = enumParse;
+
+  const expEnumLen = this.puz.getAllCells(ci).length;
+  console.assert(expEnumLen > 0, ci);
 
   /**
    * If !requireEnums, we allow any enum-like thing in the
@@ -5020,6 +5023,7 @@ Exet.prototype.handleClueChange = function() {
    */
   if (this.requireEnums) {
     const clueSansEnum = clue.slice(0, enumParse.afterClue).trim();
+    const plus = enumParse.countShared ? '+' : '';
     /**
      * Revert to the old enum if the new one isn't an
      * enum or if the new one says a length that is different
@@ -5027,15 +5031,20 @@ Exet.prototype.handleClueChange = function() {
      */
     if (enumParse.enumLen == 0 ||
         (enumParse.enumLen != expEnumLen && !this.puz.ignoreEnumMismatch)) {
-      if (enumParse.enumLen > 0) {
+      if (enumParse.enumLen > 0 &&
+          oldEnumParse.countShared == enumParse.countShared) {
         this.showTip(this.TIP_ENUM_MISMATCH);
       }
-      clue = clueSansEnum + ' ' +
-             (oldEnumParse.enumStr || ('(' + expEnumLen + ')'));
+      const fallbackEnum =
+          (oldEnumParse.countShared == enumParse.countShared &&
+           oldEnumParse.enumStr) ?
+          oldEnumParse.enumStr : ('(' + expEnumLen + ')');
+      clue = clueSansEnum + ' ' + fallbackEnum + plus;
     } else {
-      clue = clueSansEnum + ' ' + enumParse.enumStr;
+      clue = clueSansEnum + ' ' + enumParse.enumStr + plus;
     }
     enumParse = this.puz.parseEnum(clue);
+    theClue.enumParse = enumParse;
   }
   if (clue != savedClue) {
     let delta = clue.length - savedClue.length;
@@ -5072,7 +5081,8 @@ Exet.prototype.handleClueChange = function() {
       exetLexicon.depunct(clue).split(' ').length > 12) {
     this.showTip(this.TIP_ANALYSIS);
   }
-  if (oldEnumParse.enumStr != enumParse.enumStr) {
+  if (oldEnumParse.enumStr != enumParse.enumStr ||
+      oldEnumParse.countShared != enumParse.countShared) {
     if (this.handleGridInput()) {
       // throttledSaveRev() got called already
       return;
@@ -5191,8 +5201,8 @@ Exet.prototype.handleGridInput = function(revType=null) {
     theClue.solution = '';
     let enumPos = theClue.clue.lastIndexOf('(');
     if (enumPos >= 0) {
-      theClue.placeholder = this.puz.parseEnum(
-          theClue.clue.slice(enumPos)).placeholder;
+      theClue.enumParse = this.puz.parseEnum(theClue.clue.slice(enumPos));
+      theClue.placeholder = theClue.enumParse.placeholder;
     }
     this.puz.setClueSolution(ci);
     if (theClue.placeholder != oldPH || theClue.solution != oldSol) {
@@ -5295,16 +5305,21 @@ Exet.prototype.maybeAdjustEnum = function(ci) {
   }
   const expEnumLen = this.puz.getAllCells(ci).length
   const enumPos = theClue.clue.lastIndexOf('(')
+  let plus = '';
   if (enumPos >= 0) {
     const oldEnum = theClue.clue.slice(enumPos).trim()
     const enumParse = this.puz.parseEnum(oldEnum)
     if (enumParse.enumLen == expEnumLen) {
       return;
     }
+    if (enumParse.countShared && theClue.childrenClueIndices &&
+        theClue.childrenClueIndices.length > 0) {
+      plus = '+';
+    }
     theClue.clue = theClue.clue.slice(0, enumPos).trim();
   }
   theClue.clue = theClue.clue +
-                 ((expEnumLen > 0) ? ' (' + expEnumLen + ')' : '');
+                 ((expEnumLen > 0) ? ' (' + expEnumLen + ')' + plus : '');
 }
 
 /**
@@ -6639,7 +6654,7 @@ Exet.prototype.fillLight = function(idx, ci='', revType=null) {
     const parsedEnum = this.puz.parseEnum(theClue.clue);
     if (parsedEnum.enumStr != enumStr) {
       theClue.clue = theClue.clue.slice(0, parsedEnum.afterClue).trim() +
-        ' ' + enumStr;
+        ' ' + enumStr + (parsedEnum.countShared ? '+' : '');
       changed = true;
     }
   }

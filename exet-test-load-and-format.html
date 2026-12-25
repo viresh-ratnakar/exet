@@ -198,6 +198,84 @@ ExetTest.add('Contextual tips: the named tips are the ones their situations need
   t.ok(exet.tipsList.every(x => typeof x == 'string' && x.length > 40), 'every tip is a non-trivial string');
 });
 
+ExetTest.add('Linked clues with + after enum count shared cell twice', async t => {
+  const specs = `
+exolve-begin
+  exolve-id: xet-test-count-shared-1
+  exolve-title: Shared cell test
+  exolve-width: 5
+  exolve-height: 5
+  exolve-grid:
+    K . . . .
+    I . . . .
+    N . . . .
+    G . . . .
+    S H O R T
+  exolve-across:
+    2, 1d Little monarchs (5,5)+ [SHORT KINGS] Some anno
+  exolve-down:
+    1 See 2a
+exolve-end`;
+  await ExetTest.loadSpecs(specs);
+  t.eq(t.alerts, [], 'no alerts while loading');
+  const clue = exet.puz.clues['A2'];
+  t.ok(clue, 'A2 clue exists');
+  t.eq(exet.puz.getAllCells('A2').length, 10, 'getAllCells counts shared S twice (loop closure)');
+  t.eq(clue.solution, 'SHORT KINGS', 'solution includes shared S twice');
+  t.ok(clue.clue.indexOf('(5,5)+') >= 0, 'clue.clue retains +');
+  t.eq(clue.clueSpan.textContent.indexOf('+'), -1, '+ is not rendered in clue list');
+  t.eq(exet.puz.formatClue(clue.clue, false).indexOf('+'), -1, '+ is stripped when forExolve=false');
+  t.ok(exet.puz.formatClue(clue.clue, true).indexOf('(5,5)+') >= 0, '+ is kept when forExolve=true');
+  t.ok(exet.getExolve().indexOf('(5,5)+') >= 0, '+ round-trips through getExolve()');
+
+  // Activate A2 and check Exet editor shows +
+  exet.puz.activateCell(4, 0, 'A');
+  const xetClue = document.getElementById('xet-clue');
+  t.ok(xetClue && xetClue.innerText.indexOf('(5,5)+') >= 0, '+ is shown in Exet clue editor');
+
+  // Remove + in Exet editor -> should revert to (9) and SHORTKING
+  xetClue.innerText = 'Little monarchs (5,5)';
+  exet.handleClueChange();
+  t.eq(exet.puz.clues['A2'].clue, 'Little monarchs (9)', 'removing + adjusts enum to (9)');
+  t.eq(exet.puz.clues['A2'].solution, 'SHORTKING', 'removing + reverts solution to SHORTKING');
+
+  // Re-add + in Exet editor -> should auto-adjust to (10)+ then accept (5,5)+
+  document.getElementById('xet-clue').innerText = 'Little monarchs (9)+';
+  exet.handleClueChange();
+  t.eq(exet.puz.clues['A2'].clue, 'Little monarchs (10)+', 'adding + auto-adjusts enum to (10)+');
+  t.eq(exet.puz.clues['A2'].solution, 'SHORTKINGS', 'adding + updates solution to SHORTKINGS');
+  document.getElementById('xet-clue').innerText = 'Little monarchs (5,5)+';
+  exet.handleClueChange();
+  t.eq(exet.puz.clues['A2'].clue, 'Little monarchs (5,5)+', 'editing enum with + preserves +');
+  t.eq(exet.puz.clues['A2'].solution, 'SHORT KINGS', 'solution is SHORT KINGS again');
+  t.eq(exet.puz.clues['A2'].clueSpan.textContent.indexOf('+'), -1, '+ still hidden in clue list');
+
+  // Also test sequential overlap: 1d, 2a (KINGS SHORT) where 1d ends on S and 2a starts on S
+  const specsSeq = `
+exolve-begin
+  exolve-id: xet-test-count-shared-2
+  exolve-title: Shared cell sequential test
+  exolve-width: 5
+  exolve-height: 5
+  exolve-grid:
+    K . . . .
+    I . . . .
+    N . . . .
+    G . . . .
+    S H O R T
+  exolve-across:
+    2 See 1d
+  exolve-down:
+    1, 2a Monarchs little (5,5)+ [KINGS SHORT] Some anno
+exolve-end`;
+  await ExetTest.loadSpecs(specsSeq);
+  t.eq(t.alerts, [], 'no alerts while loading sequential overlap');
+  const d1 = exet.puz.clues['D1'];
+  t.eq(exet.puz.getAllCells('D1').length, 10, 'getAllCells counts shared S twice (sequential overlap)');
+  t.eq(d1.solution, 'KINGS SHORT', 'sequential overlap solution includes shared S twice');
+  t.eq(d1.clueSpan.textContent.indexOf('+'), -1, '+ not rendered for sequential overlap');
+});
+
 ExetTest.start('Exet Test: loading files, awkward text, formatting', `
   <b>Manual checks:</b>
   <ol style="margin:2px 0">

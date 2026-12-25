@@ -355,6 +355,7 @@ ExetFillState.prototype.killInvalidatedClues = function() {
     theClue.displayLabel = exet.remapDisplayLabel(
         oldClue.displayLabel, oldClue.dir, fullNewLabels);
     theClue.clue = oldClue.clue;
+    theClue.enumParse = oldClue.enumParse;
     theClue.anno = oldClue.anno;
     theClue.placeholder = oldClue.placeholder;
     theClue.reversed = oldClue.reversed;
