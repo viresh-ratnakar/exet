@@ -2,7 +2,7 @@
 
 ## A web app for crossword construction
 
-#### Version: Exet v1.11.4, December 19, 2026
+#### Version: Exet v1.11.5, December 24, 2026
 
 #### Author: Viresh Ratnakar
 
@@ -955,7 +955,10 @@ autofill work as you might expect with linked clues.
 When you add a linked clue that continues on from the last cell of the
 current clue, then the enum does not double-count that cell. Similarly,
 if you create a "snake" out of linked clues, where the last cell is the
-same as the first cell, then we do not double-count that cell.
+same as the first cell, then we do not double-count that cell. If you *do*
+want such shared cells to be counted twice in the combined enumeration and
+solution, append a `+` immediately after the enum (e.g., `(5,5)+`). The `+`
+is shown in Exet's clue editor, but is not rendered to solvers.
 
 #### Resources for clues
 

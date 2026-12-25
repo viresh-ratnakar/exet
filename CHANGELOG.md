@@ -1,5 +1,14 @@
 # Changelog
 
+### Exet v1.11.5, December 24, 2026
+
+- Support Exolve's inline `+` enum suffix (e.g., `(5,5)+`) for linked clues
+  that should count shared cells twice in their combined enumeration and
+  solution: preserve `+` in Exet's clue editor, auto-adjust the enum when
+  toggling `+`, keep `+` across grid edits and fill selections, and hide `+`
+  in the rendered clue list.
+- Update Exolve references to v1.75.4.
+
 ### Exet v1.11.4, December 19, 2026
 
 - Change the Save menu's "Download grid image SVG file..." option to
